@@ -2884,21 +2884,39 @@ if __name__ == '__main__':
 
 
 def start_server(data_dir):
-    """Start the local HTTP backend for the Android WebView."""
-    global STORE
+    """Start the local HTTP backend for the Android WebView on a free loopback port."""
+    global STORE, PORT
     STORE = Store(data_dir)
-    # لا نخفي فشل فتح المنفذ؛ يجب إظهار الخطأ الحقيقي لتطبيق Android.
+
     class AndroidHTTPServer(ThreadingHTTPServer):
         allow_reuse_address = True
         daemon_threads = True
 
-    srv = AndroidHTTPServer(('127.0.0.1', PORT), Handler)
+    # Android may keep a previous local server socket alive briefly. Try a small
+    # range of loopback ports rather than failing on the first occupied port.
+    srv = None
+    first_port = PORT
+    last_error = None
+    for candidate in range(first_port, first_port + 30):
+        try:
+            srv = AndroidHTTPServer(('127.0.0.1', candidate), Handler)
+            PORT = candidate
+            break
+        except OSError as exc:
+            last_error = exc
+            if getattr(exc, 'errno', None) not in (98, 48, 10048):
+                raise
+    if srv is None:
+        raise RuntimeError(
+            'تعذر إيجاد منفذ محلي متاح ضمن %s-%s: %s'
+            % (first_port, first_port + 29, last_error)
+        )
+
     http_thread = threading.Thread(
         target=srv.serve_forever, daemon=True, name='project-lite-http'
     )
     http_thread.start()
 
-    # تحقق من أن الخادم بدأ الاستماع فعلاً قبل إعلان نجاح التشغيل.
     deadline = time.time() + 5
     last_error = None
     while time.time() < deadline:
@@ -2911,7 +2929,10 @@ def start_server(data_dir):
             time.sleep(0.1)
     else:
         srv.server_close()
-        raise RuntimeError('تعذر تشغيل خادم HTTP المحلي على المنفذ %s: %s' % (PORT, last_error))
+        raise RuntimeError(
+            'تعذر تشغيل خادم HTTP المحلي على المنفذ %s: %s' % (PORT, last_error)
+        )
+
     def daily_android():
         while True:
             time.sleep(6 * 3600)
@@ -2919,6 +2940,7 @@ def start_server(data_dir):
                 STORE.backup()
             except Exception:
                 pass
+
     threading.Thread(target=daily_android, daemon=True, name='project-lite-backup').start()
     threading.Thread(target=mt_poller, daemon=True, name='project-lite-mikrotik').start()
-    return True
+    return PORT
