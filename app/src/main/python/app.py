@@ -2887,11 +2887,31 @@ def start_server(data_dir):
     """Start the local HTTP backend for the Android WebView."""
     global STORE
     STORE = Store(data_dir)
-    try:
-        srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
-    except OSError:
-        return True
-    threading.Thread(target=srv.serve_forever, daemon=True, name='project-lite-http').start()
+    # لا نخفي فشل فتح المنفذ؛ يجب إظهار الخطأ الحقيقي لتطبيق Android.
+    class AndroidHTTPServer(ThreadingHTTPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    srv = AndroidHTTPServer(('127.0.0.1', PORT), Handler)
+    http_thread = threading.Thread(
+        target=srv.serve_forever, daemon=True, name='project-lite-http'
+    )
+    http_thread.start()
+
+    # تحقق من أن الخادم بدأ الاستماع فعلاً قبل إعلان نجاح التشغيل.
+    deadline = time.time() + 5
+    last_error = None
+    while time.time() < deadline:
+        try:
+            import socket
+            with socket.create_connection(('127.0.0.1', PORT), timeout=0.5):
+                break
+        except OSError as exc:
+            last_error = exc
+            time.sleep(0.1)
+    else:
+        srv.server_close()
+        raise RuntimeError('تعذر تشغيل خادم HTTP المحلي على المنفذ %s: %s' % (PORT, last_error))
     def daily_android():
         while True:
             time.sleep(6 * 3600)
