@@ -5,38 +5,112 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Toast;
+import android.webkit.WebSettings;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
 public class MainActivity extends Activity {
   private WebView web;
   private final Handler handler = new Handler(Looper.getMainLooper());
+  private volatile boolean pageLoaded = false;
+
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
-    web = new WebView(this); setContentView(web);
-    WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
-    s.setAllowFileAccess(true); s.setLoadsImagesAutomatically(true);
-    web.setWebViewClient(new WebViewClient()); web.setWebChromeClient(new WebChromeClient());
-    try {
-      if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
-      Python.getInstance().getModule("app").callAttr("start_server", getFilesDir().getAbsolutePath() + "/project-lite-data");
-      waitForServer(0);
-    } catch (Exception e) {
-      Toast.makeText(this, "تعذر تشغيل محرك التطبيق: " + e.getMessage(), Toast.LENGTH_LONG).show();
-    }
+    web = new WebView(this);
+    setContentView(web);
+
+    WebSettings s = web.getSettings();
+    s.setJavaScriptEnabled(true);
+    s.setDomStorageEnabled(true);
+    s.setDatabaseEnabled(true);
+    s.setAllowFileAccess(true);
+    s.setAllowContentAccess(true);
+    s.setLoadsImagesAutomatically(true);
+    s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+
+    web.setWebChromeClient(new WebChromeClient());
+    web.setWebViewClient(new WebViewClient() {
+      @Override public void onPageFinished(WebView view, String url) {
+        pageLoaded = true;
+      }
+      @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+        if (request.isForMainFrame()) {
+          showError("تعذر تحميل واجهة التطبيق", error.getDescription().toString());
+        }
+      }
+    });
+    showLoading();
+
+    new Thread(() -> {
+      try {
+        if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
+        Python.getInstance().getModule("app").callAttr(
+          "start_server", getFilesDir().getAbsolutePath() + "/project-lite-data"
+        );
+        handler.post(() -> waitForServer(0));
+      } catch (Throwable e) {
+        String msg = e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage());
+        handler.post(() -> showError("تعذر تشغيل محرك Python", msg));
+      }
+    }, "project-lite-startup").start();
   }
+
+  private void showLoading() {
+    web.loadDataWithBaseURL(null,
+      "<html dir='rtl'><meta charset='utf-8'><body style='font-family:sans-serif;text-align:center;padding:48px;color:#234'>"
+      + "<h3>جاري تشغيل مساعد المدير الميداني…</h3><p>يرجى الانتظار قليلاً</p></body></html>",
+      "text/html", "UTF-8", null);
+  }
+
+  private void showError(String title, String details) {
+    String safe = details == null ? "سبب غير معروف" : details
+      .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    web.loadDataWithBaseURL(null,
+      "<html dir='rtl'><meta charset='utf-8'><body style='font-family:sans-serif;padding:24px;color:#233'>"
+      + "<h3 style='color:#b3261e'>" + title + "</h3><p>أغلق التطبيق وافتحه مجدداً. إذا استمرت المشكلة أرسل صورة هذه الرسالة للدعم.</p>"
+      + "<pre style='white-space:pre-wrap;background:#f3f4f6;padding:12px;border-radius:8px'>" + safe + "</pre>"
+      + "</body></html>", "text/html", "UTF-8", null);
+  }
+
   private void waitForServer(int attempt) {
     new Thread(() -> {
-      boolean ready = false;
-      try { java.net.HttpURLConnection c = (java.net.HttpURLConnection)new java.net.URL("http://127.0.0.1:8865/").openConnection(); c.setConnectTimeout(800); c.setReadTimeout(800); ready = c.getResponseCode() == 200; c.disconnect(); } catch(Exception ignored) {}
-      final boolean ok = ready;
-      handler.post(() -> { if (ok) web.loadUrl("http://127.0.0.1:8865/"); else if (attempt < 30) handler.postDelayed(() -> waitForServer(attempt + 1), 400); else Toast.makeText(this, "لم يبدأ خادم التطبيق. أعد فتح التطبيق.", Toast.LENGTH_LONG).show(); });
-    }).start();
+      int code = -1;
+      String failure = "";
+      try {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+          new java.net.URL("http://127.0.0.1:8865/").openConnection();
+        c.setConnectTimeout(1200);
+        c.setReadTimeout(2500);
+        code = c.getResponseCode();
+        c.disconnect();
+      } catch (Exception e) {
+        failure = e.getClass().getSimpleName() + ": " + e.getMessage();
+      }
+      final int status = code;
+      final String reason = failure;
+      handler.post(() -> {
+        if (status == 200) {
+          web.loadUrl("http://127.0.0.1:8865/");
+        } else if (attempt < 40) {
+          handler.postDelayed(() -> waitForServer(attempt + 1), 500);
+        } else {
+          showError("خادم التطبيق لم يستجب", "HTTP " + status + (reason.isEmpty() ? "" : "\n" + reason));
+        }
+      });
+    }, "project-lite-server-check").start();
   }
-  @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed(); }
-  @Override protected void onDestroy() { if (web != null) web.destroy(); super.onDestroy(); }
+
+  @Override public void onBackPressed() {
+    if (web != null && web.canGoBack()) web.goBack();
+    else super.onBackPressed();
+  }
+
+  @Override protected void onDestroy() {
+    if (web != null) web.destroy();
+    super.onDestroy();
+  }
 }
