@@ -52,9 +52,10 @@ public class MainActivity extends Activity {
         setStage("تحميل ملفات التطبيق");
         com.chaquo.python.PyObject module = Python.getInstance().getModule("app");
         setStage("تهيئة قاعدة البيانات وتشغيل الخادم المحلي");
-        module.callAttr("start_server", getFilesDir().getAbsolutePath() + "/project-lite-data");
+        int serverPort = module.callAttr("start_server", getFilesDir().getAbsolutePath() + "/project-lite-data").toInt();
         setStage("فحص اتصال الواجهة بالخادم");
-        handler.post(() -> waitForServer(0));
+        handler.post(() -> waitForServer(0, serverPort));
+
       } catch (Throwable e) {
         String msg = e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage());
         handler.post(() -> showError("تعذر تشغيل التطبيق", "المرحلة: " + startupStage + "\\n" + msg));
@@ -87,13 +88,13 @@ public class MainActivity extends Activity {
       + "</body></html>", "text/html", "UTF-8", null);
   }
 
-  private void waitForServer(int attempt) {
+  private void waitForServer(int attempt, int serverPort) {
     new Thread(() -> {
       int code = -1;
       String failure = "";
       try {
         java.net.HttpURLConnection c = (java.net.HttpURLConnection)
-          new java.net.URL("http://127.0.0.1:8865/").openConnection();
+          new java.net.URL("http://127.0.0.1:" + serverPort + "/").openConnection();
         c.setConnectTimeout(1200);
         c.setReadTimeout(2500);
         code = c.getResponseCode();
@@ -106,9 +107,9 @@ public class MainActivity extends Activity {
       handler.post(() -> {
         if (status == 200) {
           serverReady = true;
-          web.loadUrl("http://127.0.0.1:8865/");
+          web.loadUrl("http://127.0.0.1:" + serverPort + "/");
         } else if (attempt < 40) {
-          handler.postDelayed(() -> waitForServer(attempt + 1), 500);
+          handler.postDelayed(() -> waitForServer(attempt + 1, serverPort), 500);
         } else {
           showError("خادم التطبيق لم يستجب", "HTTP " + status + (reason.isEmpty() ? "" : "\\n" + reason));
         }
