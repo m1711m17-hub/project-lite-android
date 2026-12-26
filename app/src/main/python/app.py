@@ -836,7 +836,25 @@ def job_log(msg, state=None, pct=None, job=None):
         JOB['state'] = state
 
 
+def _is_android_runtime():
+    """True when this Python process is running inside the Chaquopy Android app."""
+    return (hasattr(sys, 'getandroidapilevel')
+            or 'ANDROID_ARGUMENT' in os.environ
+            or os.path.exists('/system/build.prop'))
+
+
+def _playwright_android_message():
+    return (
+        'ميزة المتصفح الآلي Playwright غير مدعومة داخل نسخة Android الحالية؛ '
+        'لذلك لن نحاول تثبيتها عبر pip. لجلب البيانات استخدم تصدير CSV من لوحة SAS '
+        'ثم استورد الملف من داخل التطبيق. أما التحديث الآلي لآخر ظهور فيحتاج تشغيل '
+        'نسخة الكمبيوتر التي تدعم Playwright.'
+    )
+
+
 def ensure_playwright(job=None):
+    if _is_android_runtime():
+        raise RuntimeError(_playwright_android_message())
     try:
         import playwright.sync_api  # noqa
         return
@@ -2036,6 +2054,8 @@ def _lastseen_ready(page):
 
 
 def sas_scrape_lastseen(cfg, dest_dir, install=False):
+    if _is_android_runtime():
+        raise RuntimeError(_playwright_android_message())
     if install:
         ensure_playwright()
     else:
