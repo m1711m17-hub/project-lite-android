@@ -2829,6 +2829,16 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/__sas/import':          # استيراد يدوي لملف Excel/CSV نزّلته من اللوحة
                 n = process_export(self._body())
                 return self._json({'ok': True, 'count': n})
+            if path == '/__radius/import':
+                payload = json.loads(self._body().decode('utf-8'))
+                head = [str(x).strip() for x in (payload.get('headers') or [])]
+                rows = [[str(x).strip() for x in row] for row in (payload.get('rows') or [])]
+                if not head or not rows:
+                    raise ValueError('لم أجد جدول مشتركين صالحاً في صفحة YASAR-RADIUS')
+                if len(head) > 100 or len(rows) > 50000:
+                    raise ValueError('حجم جدول المشتركين أكبر من الحد المسموح')
+                n = process_export(rows_to_csv_text(head, rows).encode('utf-8-sig'))
+                return self._json({'ok': True, 'count': n})
             if path in ('/__rd/online', '/__mt/online'):
                 raw = self._body()
                 try:
