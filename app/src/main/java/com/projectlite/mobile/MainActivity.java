@@ -203,7 +203,7 @@ public class MainActivity extends Activity {
     radiusDialog.show();
     Window w = radiusDialog.getWindow();
     if (w != null) { w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new ColorDrawable(Color.WHITE)); }
-    radiusWeb.loadUrl("http://yasarnet.org:22132/#/users");
+    radiusWeb.loadUrl("http://yasarnet.org:22132/#/users/all");
   }
 
   @Override public void onBackPressed() {
