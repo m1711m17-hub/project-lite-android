@@ -612,7 +612,7 @@ DEFAULT_CONFIG = {
     'sas': {'url': '', 'user': '', 'pass': ''},
     'mikrotik': {'host': '192.200.201.111', 'port': 8728, 'user': '', 'pass': ''},   # API (ليس منفذ WinBox) — حساب قراءة فقط
 }
-ISTANBUL = timezone(timedelta(hours=3))     # الواجهة تفترض أن أوقات الشبكة بتوقيت إسطنبول (UTC+3)
+ISTANBUL = datetime.now().astimezone().tzinfo or timezone.utc  # توقيت الجهاز المحلي (ساعة الروم)
 
 
 def norm_ar(t):
