@@ -17,6 +17,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebSettings;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
