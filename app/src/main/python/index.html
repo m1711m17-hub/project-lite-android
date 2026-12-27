@@ -2283,7 +2283,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
     applyFiltersAndSort(true);
   };
     window.__rdFullName = function (r) { return getFullName(r); };
-  const RD_TZ_OFFSET_MS = 3 * 3600 * 1000;
+  /* تُستخدم ساعة النظام المحلية بدلاً من تثبيت UTC+3 */
   const SNAP_KEY = 'rdSnap', SNAP_LOG_KEY = 'rdExpLog';
   window.__rdFindRow = function (u) {
     const t = String(u || '').trim().toLowerCase();
@@ -2361,7 +2361,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
       h = +t[1]; mi = +t[2]; sc = +(t[3] || 0);
       if (t[4]) { const pm = /p/i.test(t[4]); if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; }
     }
-    return Date.UTC(y, mo - 1, d, h, mi, sc) - RD_TZ_OFFSET_MS;
+    return new Date(y, mo - 1, d, h, mi, sc).getTime();
   }
   /* مدة مثل 01:25:10 أو 2d 3h 5m أو 3 hours → ثوانٍ */
   function rdParseDur(v) {
@@ -2386,10 +2386,10 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
     const mo = Math.floor(d / 30); if (mo < 12) return 'منذ ' + rdArUnit(mo, 'شهر', 'شهرين', 'أشهر', 'شهراً');
     const y = Math.floor(d / 365); return 'منذ ' + rdArUnit(y, 'سنة', 'سنتين', 'سنوات', 'سنة');
   }
-  function rdClock(ms) {                    /* وقت الخروج بتوقيت إسطنبول الثابت (UTC+3) بنظام 12 ساعة مع AM/PM: اليوم => hh:mm AM وإلا DD/MM hh:mm PM */
-    const sh = x => new Date(x + RD_TZ_OFFSET_MS), d = sh(ms), n = sh(Date.now()), p = v => String(v).padStart(2, '0'),
-      H = d.getUTCHours(), t = p(H % 12 === 0 ? 12 : H % 12) + ':' + p(d.getUTCMinutes()) + ' ' + (H < 12 ? 'AM' : 'PM');
-    return (d.getUTCFullYear() === n.getUTCFullYear() && d.getUTCMonth() === n.getUTCMonth() && d.getUTCDate() === n.getUTCDate()) ? t : p(d.getUTCDate()) + '/' + p(d.getUTCMonth() + 1) + ' ' + t;
+  function rdClock(ms) {                    /* وقت الخروج حسب توقيت الجهاز (ساعة الروم) */
+    const d = new Date(ms), n = new Date(), p = v => String(v).padStart(2, '0'),
+      H = d.getHours(), t = p(H % 12 === 0 ? 12 : H % 12) + ':' + p(d.getMinutes()) + ' ' + (H < 12 ? 'AM' : 'PM');
+    return (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) ? t : p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + t;
   }
   function rdSeenHTML(row) {
     if (!window.__onlineSet) return '';
