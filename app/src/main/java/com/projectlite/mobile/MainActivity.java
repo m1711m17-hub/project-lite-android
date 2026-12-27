@@ -5,6 +5,13 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.WebChromeClient;
+import android.webkit.JavascriptInterface;
+import android.app.Dialog;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Toast;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -15,6 +22,9 @@ import com.chaquo.python.android.AndroidPlatform;
 
 public class MainActivity extends Activity {
   private WebView web;
+  private volatile int serverPort = 8865;
+  private Dialog radiusDialog;
+  private WebView radiusWeb;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private volatile String startupStage = "تهيئة التطبيق";
   private volatile boolean serverReady = false;
@@ -32,6 +42,7 @@ public class MainActivity extends Activity {
     s.setLoadsImagesAutomatically(true);
     s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
     web.setWebChromeClient(new WebChromeClient());
+    web.addJavascriptInterface(new RadiusBridge(), "AndroidBridge");
     web.setWebViewClient(new WebViewClient() {
       @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
         if (request.isForMainFrame()) showError("تعذر تحميل واجهة التطبيق", error.getDescription().toString());
@@ -89,6 +100,7 @@ public class MainActivity extends Activity {
   }
 
   private void waitForServer(int attempt, int serverPort) {
+    this.serverPort = serverPort;
     new Thread(() -> {
       int code = -1;
       String failure = "";
@@ -115,6 +127,81 @@ public class MainActivity extends Activity {
         }
       });
     }, "project-lite-server-check").start();
+  }
+
+
+  private class RadiusBridge {
+    @JavascriptInterface public void openRadiusBrowser() {
+      runOnUiThread(() -> showRadiusBrowser());
+    }
+    @JavascriptInterface public void onRadiusData(String json) {
+      new Thread(() -> {
+        HttpURLConnection c = null;
+        try {
+          c = (HttpURLConnection) new URL("http://127.0.0.1:" + serverPort + "/__radius/import").openConnection();
+          c.setRequestMethod("POST"); c.setDoOutput(true);
+          c.setConnectTimeout(10000); c.setReadTimeout(30000);
+          c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+          byte[] bytes = json.getBytes("UTF-8");
+          c.getOutputStream().write(bytes); c.getOutputStream().close();
+          int code = c.getResponseCode();
+          java.io.InputStream in = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
+          java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+          byte[] buf = new byte[4096]; int n;
+          while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+          String response = new String(out.toByteArray(), "UTF-8");
+          org.json.JSONObject result = new org.json.JSONObject(response);
+          final String message = result.optBoolean("ok")
+            ? "تم استيراد " + result.optInt("count") + " مشترك من YASAR-RADIUS"
+            : result.optString("error", "تعذر استيراد البيانات");
+          runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show());
+          if (code >= 200 && code < 300) runOnUiThread(() -> { if (radiusDialog != null) radiusDialog.dismiss(); if (web != null) web.reload(); });
+        } catch (Exception e) {
+          final String message = "تعذر استيراد الجدول: " + e.getMessage();
+          runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show());
+        } finally { if (c != null) c.disconnect(); }
+      }, "radius-table-import").start();
+    }
+  }
+
+  private void showRadiusBrowser() {
+    if (radiusDialog != null && radiusDialog.isShowing()) return;
+    radiusWeb = new WebView(this);
+    WebSettings settings = radiusWeb.getSettings();
+    settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
+    settings.setDatabaseEnabled(true); settings.setLoadsImagesAutomatically(true);
+    settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+    radiusWeb.setWebChromeClient(new WebChromeClient());
+    radiusWeb.addJavascriptInterface(new RadiusBridge(), "RadiusBridge");
+    radiusWeb.setWebViewClient(new WebViewClient() {
+      @Override public void onPageFinished(WebView view, String url) {
+        super.onPageFinished(view, url);
+        if (url != null && url.startsWith("http://yasarnet.org:22132/")) {
+          String js = "(function(){if(document.getElementById('radiusReadImport'))return;"
+            + "var b=document.createElement('button');b.id='radiusReadImport';"
+            + "b.textContent='استيراد جدول المشتركين إلى التطبيق';"
+            + "b.style.cssText='position:fixed;z-index:2147483647;top:12px;left:12px;padding:12px 14px;border:2px solid #168cff;border-radius:12px;background:#092b50;color:white;font:bold 14px sans-serif;box-shadow:0 3px 14px #0008';"
+            + "b.onclick=function(){try{var table=document.querySelector('table');var headers=[],rows=[];"
+            + "if(table){var hr=table.querySelector('thead tr')||table.querySelector('tr');headers=Array.from(hr?hr.querySelectorAll('th,td'):[]).map(x=>x.innerText.trim());"
+            + "var trs=Array.from(table.querySelectorAll('tbody tr'));if(!trs.length)trs=Array.from(table.querySelectorAll('tr')).slice(1);"
+            + "rows=trs.map(tr=>Array.from(tr.querySelectorAll('td')).map(x=>x.innerText.trim())).filter(r=>r.length);}"
+            + "if(!headers.length){var rr=Array.from(document.querySelectorAll('[role=row]'));headers=Array.from((rr.shift()||{}).querySelectorAll?rr[0]:[]);}"
+            + "if(!headers.length||!rows.length){alert('لم أجد جدولاً ظاهراً. افتح قائمة المشتركين وانتظر ظهور البيانات ثم أعد المحاولة.');return;}"
+            + "RadiusBridge.onRadiusData(JSON.stringify({headers:headers,rows:rows}));"
+            + "}catch(e){alert('تعذر قراءة الجدول: '+e.message)}};"
+            + "document.body.appendChild(b);})();";
+          view.evaluateJavascript(js, null);
+        }
+      }
+    });
+    radiusDialog = new Dialog(this);
+    radiusDialog.setContentView(radiusWeb);
+    radiusDialog.setTitle("YASAR-RADIUS — قراءة فقط");
+    radiusDialog.setOnDismissListener(d -> { if (radiusWeb != null) { radiusWeb.stopLoading(); radiusWeb.destroy(); radiusWeb = null; } radiusDialog = null; });
+    radiusDialog.show();
+    Window w = radiusDialog.getWindow();
+    if (w != null) { w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new ColorDrawable(Color.WHITE)); }
+    radiusWeb.loadUrl("http://yasarnet.org:22132/#/users");
   }
 
   @Override public void onBackPressed() {
