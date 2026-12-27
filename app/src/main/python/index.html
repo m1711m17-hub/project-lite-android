@@ -4691,17 +4691,22 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
     host.parentNode.insertBefore(g, host);
     if (btn) btn.addEventListener('contextmenu', function (e) { e.preventDefault(); openSettings(); });
   })();
-  /* زر صغير: إعادة قراءة «اخر ظهور» لغير المتصلين من لوحة SAS (يدوي فقط — لا قراءة تلقائية) */
+  /* زر «آخر ظهور»: على Android نفتح YASAR-RADIUS بدلاً من استدعاء Playwright/SAS */
   (function () {
     var host = document.getElementById('onlineBtn');
     if (!host || document.getElementById('rdSeenBtn')) return;
     var b = document.createElement('button');
     b.id = 'rdSeenBtn'; b.type = 'button'; b.className = 'icon-btn gray';
-    b.title = 'إعادة قراءة «اخر ظهور» لغير المتصلين من لوحة SAS';
+    b.title = 'قراءة بيانات المشتركين وآخر ظهور من YASAR-RADIUS';
     b.innerHTML = '<span class="btn-icon">🕘</span>';
     b.addEventListener('click', async function () {
       if (b.classList.contains('busy')) return;
-      b.classList.add('busy'); toast('🕘 قراءة «اخر ظهور» من لوحة SAS… (قد تستغرق نصف دقيقة)', 60000);
+      if (window.AndroidBridge && typeof window.AndroidBridge.openRadiusBrowser === 'function') {
+        toast('🌐 سجّل الدخول إلى YASAR-RADIUS ثم اضغط «استيراد جدول المشتركين إلى التطبيق».', 7000);
+        window.AndroidBridge.openRadiusBrowser();
+        return;
+      }
+      b.classList.add('busy'); toast('🕘 قراءة «آخر ظهور» من لوحة SAS… (قد تستغرق نصف دقيقة)', 60000);
       try {
         var r = await fetch('/__sas/lastseen/refresh', { method: 'POST' });
         var j = await r.json().catch(function () { return {}; });
@@ -4715,9 +4720,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
         if (st.state === 'running') throw new Error('انتهت المهلة قبل اكتمال القراءة');
         if (st.state === 'error') throw new Error(st.error || 'فشلت القراءة');
         await refreshOnline(true);
-        rmToast(); toast('✅ اخر ظهور: ' + st.count + ' مشترك' + (st.skipped ? ' (تجاهلتُ ' + st.skipped + ' بوقت غير واضح)' : ''), 5000);
+        rmToast(); toast('✅ آخر ظهور: ' + st.count + ' مشترك' + (st.skipped ? ' (تجاهلتُ ' + st.skipped + ' بوقت غير واضح)' : ''), 5000);
       } catch (e) {
-        rmToast(); showDiag({ msg: 'تعذّر قراءة «اخر ظهور» من لوحة SAS', log: String(e && e.message ? e.message : e).split('\n'), body: '' });
+        rmToast(); showDiag({ msg: 'تعذّر قراءة «آخر ظهور» من لوحة SAS', log: String(e && e.message ? e.message : e).split('\\n'), body: '' });
       } finally { b.classList.remove('busy'); }
     });
     host.parentNode.insertBefore(b, host);
