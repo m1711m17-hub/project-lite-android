@@ -5151,5 +5151,22 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   place();
 })();
 </script>
+
+<script>
+/* ربط قراءة YASAR-RADIUS عبر متصفح Android الداخلي */
+(function () {
+  if (document.getElementById('radiusInternalBrowserBtn')) return;
+  var b = document.createElement('button');
+  b.id = 'radiusInternalBrowserBtn'; b.type = 'button';
+  b.textContent = '🌐 ربط YASAR-RADIUS';
+  b.title = 'تسجيل الدخول وقراءة جدول المشتركين للقراءة فقط';
+  b.style.cssText = 'position:fixed;z-index:99980;left:12px;bottom:18px;border:1px solid #168cff;border-radius:24px;padding:10px 14px;background:#102b4e;color:#fff;font:600 13px sans-serif;box-shadow:0 4px 18px #0004';
+  b.onclick = function () {
+    if (window.AndroidBridge && window.AndroidBridge.openRadiusBrowser) window.AndroidBridge.openRadiusBrowser();
+    else alert('ميزة المتصفح الداخلي غير متاحة في هذه النسخة. حدّث التطبيق.');
+  };
+  document.body.appendChild(b);
+})();
+</script>
 </body>
 </html>
