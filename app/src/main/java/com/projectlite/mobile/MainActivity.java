@@ -179,19 +179,26 @@ public class MainActivity extends Activity {
       @Override public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
         if (url != null && url.startsWith("http://yasarnet.org:22132/")) {
-          String js = "(function(){if(document.getElementById('radiusReadImport'))return;"
+          String js = "(function(){"
+            + "function install(){if(!document.body||document.getElementById('radiusReadImport'))return;"
             + "var b=document.createElement('button');b.id='radiusReadImport';"
             + "b.textContent='استيراد جدول المشتركين إلى التطبيق';"
             + "b.style.cssText='position:fixed;z-index:2147483647;top:12px;left:12px;padding:12px 14px;border:2px solid #168cff;border-radius:12px;background:#092b50;color:white;font:bold 14px sans-serif;box-shadow:0 3px 14px #0008';"
-            + "b.onclick=function(){try{var table=document.querySelector('table');var headers=[],rows=[];"
-            + "if(table){var hr=table.querySelector('thead tr')||table.querySelector('tr');headers=Array.from(hr?hr.querySelectorAll('th,td'):[]).map(x=>x.innerText.trim());"
+            + "b.onclick=function(){try{var headers=[],rows=[],visible=function(e){var r=e&&e.getBoundingClientRect();return !!(r&&r.width&&r.height)};"
+            + "var tables=Array.from(document.querySelectorAll('table')).filter(visible).sort(function(a,c){return c.querySelectorAll('tr').length-a.querySelectorAll('tr').length});"
+            + "var table=tables[0];if(table){var hr=table.querySelector('thead tr')||table.querySelector('tr');headers=Array.from(hr?hr.querySelectorAll('th,td'):[]).map(function(x){return x.innerText.trim()});"
             + "var trs=Array.from(table.querySelectorAll('tbody tr'));if(!trs.length)trs=Array.from(table.querySelectorAll('tr')).slice(1);"
-            + "rows=trs.map(tr=>Array.from(tr.querySelectorAll('td')).map(x=>x.innerText.trim())).filter(r=>r.length);}"
-            + "if(!headers.length){var rr=Array.from(document.querySelectorAll('[role=row]'));headers=Array.from((rr.shift()||{}).querySelectorAll?rr[0]:[]);}"
-            + "if(!headers.length||!rows.length){alert('لم أجد جدولاً ظاهراً. افتح قائمة المشتركين وانتظر ظهور البيانات ثم أعد المحاولة.');return;}"
+            + "rows=trs.filter(visible).map(function(tr){return Array.from(tr.querySelectorAll('td')).map(function(x){return x.innerText.trim()})}).filter(function(r){return r.some(Boolean)});}"
+            + "if(!headers.length||!rows.length){var containers=Array.from(document.querySelectorAll('[role=grid],[role=table],.el-table,.ant-table,.v-data-table,[class*=table],[class*=grid]')).filter(visible);"
+            + "var root=containers.sort(function(a,c){return c.querySelectorAll('[role=row],tr').length-a.querySelectorAll('[role=row],tr').length})[0]||document;"
+            + "var rr=Array.from(root.querySelectorAll('[role=row]')).filter(visible);"
+            + "if(rr.length){var hrow=rr.find(function(x){return x.querySelector('[role=columnheader],th')})||rr[0];"
+            + "headers=Array.from(hrow.querySelectorAll('[role=columnheader],th,[role=gridcell]')).map(function(x){return x.innerText.trim()}).filter(Boolean);"
+            + "rows=rr.filter(function(x){return x!==hrow}).map(function(x){return Array.from(x.querySelectorAll('[role=gridcell],td')).map(function(c){return c.innerText.trim()})}).filter(function(r){return r.some(Boolean)});}}"
+            + "if(!headers.length||!rows.length){alert('لم أتمكن من قراءة صفوف المشتركين. تأكد أنك داخل صفحة جميع المشتركين وأن البيانات ظاهرة، ثم أعد المحاولة.');return;}"
             + "RadiusBridge.onRadiusData(JSON.stringify({headers:headers,rows:rows}));"
-            + "}catch(e){alert('تعذر قراءة الجدول: '+e.message)}};"
-            + "document.body.appendChild(b);})();";
+            + "}catch(e){alert('تعذر قراءة الجدول: '+e.message)}};document.body.appendChild(b);}"
+            + "install();new MutationObserver(install).observe(document.documentElement,{childList:true,subtree:true});})();";
           view.evaluateJavascript(js, null);
         }
       }
