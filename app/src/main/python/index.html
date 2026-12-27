@@ -4016,6 +4016,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
     try { await refreshInner(); } finally { if (sb) sb.classList.remove('busy'); }
   }
   async function refreshInner() {
+    /* Android: لا تستدعِ SAS/Playwright؛ افتح لوحة YASAR-RADIUS داخل التطبيق */
+    if (window.AndroidBridge && typeof window.AndroidBridge.openRadiusBrowser === 'function') {
+      toast('🌐 سجّل الدخول إلى YASAR-RADIUS ثم اضغط «استيراد جدول المشتركين إلى التطبيق».', 7000);
+      window.AndroidBridge.openRadiusBrowser();
+      return;
+    }
     var log = [];
     progOpen();
     try {
